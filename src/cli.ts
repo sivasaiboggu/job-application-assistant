@@ -8,6 +8,7 @@ import { evaluateEligibility } from './eligibility';
 import { dedupeKeyFor } from './dedupe';
 import { TemplateProvider, buildDraft } from './drafting';
 import { approveDraft, assertExportable } from './approval';
+import { assessReadiness, formatReadiness } from './readiness';
 import { ApplicationRecord, DraftKind, FactSource, JobPosting } from './model';
 
 const storePath = process.env.JAA_STORE ?? 'data.json';
@@ -82,6 +83,13 @@ switch (command) {
     const record = store.getApplication(args[0]!);
     if (!record) throw new Error(`unknown application ${args[0]}`);
     const kind = (args[1] ?? 'cover_note') as DraftKind;
+    const readiness = assessReadiness(record, sheet);
+    if (readiness.failed.length > 0) {
+      console.error(`cannot draft: ${record.id} fails ${readiness.failed.length} requirement(s)\n${formatReadiness(record, readiness)}`);
+      process.exitCode = 1;
+      break;
+    }
+    if (readiness.missing.length > 0) console.log(`${formatReadiness(record, readiness)}\n`);
     const draft = buildDraft(new TemplateProvider(), { application: record, kind, sheet, at: new Date().toISOString() }, newId('draft'));
     store.addDraft(draft);
     record.draftIds.push(draft.id);
@@ -136,6 +144,14 @@ switch (command) {
     console.log(formatHistory(record));
     break;
   }
+  case 'missing': {
+    const record = store.getApplication(args[0]!);
+    if (!record) throw new Error(`unknown application ${args[0]}`);
+    const readiness = assessReadiness(record, sheet);
+    console.log(formatReadiness(record, readiness));
+    process.exitCode = readiness.ready ? 0 : 1;
+    break;
+  }
   case 'conflicts': {
     const conflicts = sheet.conflicts();
     if (conflicts.length === 0) console.log('no conflicting facts');
@@ -146,6 +162,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | export-tracker <csv|md> <file> | conflicts');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | export-tracker <csv|md> <file> | conflicts');
     process.exitCode = command ? 1 : 0;
 }

@@ -15,7 +15,7 @@ const out = mkdtempSync(path.join(tmpdir(), 'jaa-cli-build-'));
 process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 compile();
 execFileSync(process.execPath, [tsc, '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck',
-  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'tracker', 'cli']
+  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'tracker', 'readiness', 'cli']
     .map((name) => path.join(__dirname, '..', 'src', `${name}.ts`))]);
 const cli = path.join(out, 'cli.js');
 
@@ -107,4 +107,26 @@ test('export-tracker writes csv and md files and refuses a bad format', () => {
   assert.match(readFileSync(csvFile, 'utf8'), /^id,status,deadline,/);
   assert.match(readFileSync(mdFile, 'utf8'), /^\| id \| status/);
   assert.ok(runFailed('export-tracker', 'xlsx', csvFile));
+});
+
+test('missing lists the facts still needed, and draft refuses a failed requirement', () => {
+  const gap = path.join(dir, 'gap.txt');
+  writeFileSync(gap, 'Company: Gapco\nTitle: Data Intern\nURL: https://gapco.test/jobs/1\nRequires: stipend | stipend expectation\nRequires: graduation | graduating 2028 | may 2028\n');
+  const appId = /registered (\S+)/.exec(run('add-posting-text', gap))[1];
+  const notReady = runFailed('missing', appId);
+  assert.ok(notReady, 'missing exits non-zero while a fact is absent');
+  assert.match(String(notReady.stdout), /NOT ready/);
+  assert.match(String(notReady.stdout), /MISSING +stipend/);
+
+  // Unknown does not block a draft, but the gap is shown first.
+  assert.match(run('draft', appId), /MISSING +stipend[\s\S]*awaiting approval/);
+
+  const wrong = path.join(dir, 'wrong.txt');
+  writeFileSync(wrong, 'Company: Wrongco\nTitle: Intern\nURL: https://wrongco.test/jobs/1\nRequires: graduation | graduating 2031 | may 2031\n');
+  const wrongId = /registered (\S+)/.exec(run('add-posting-text', wrong))[1];
+  const refused = runFailed('draft', wrongId);
+  assert.ok(refused, 'draft must refuse a posting whose requirement fails');
+  assert.match(String(refused.stderr), /cannot draft: .* fails 1 requirement/);
+  assert.match(run('history', wrongId), /discovered/);
+  assert.doesNotMatch(run('history', wrongId), /drafted/);
 });
