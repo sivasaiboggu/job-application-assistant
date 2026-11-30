@@ -84,3 +84,54 @@ test('a draft with an unsupported figure cannot be approved', () => {
   assert.throws(() => approveDraft(draft, record, 'Reviewer', '2026-11-19T10:06:00Z'), /unverified claims/);
   assert.equal(record.status, 'discovered');
 });
+
+test('a withdrawn application does not block a fresh one for the same ad', () => {
+  const store = new Store(path.join(dir, 'withdrawn.json'));
+  const first = store.addApplication(applicationRecord('w1', '2026-11-19T10:00:00Z')).record;
+  first.status = 'withdrawn';
+  store.updateApplication(first);
+  const again = store.addApplication(applicationRecord('w2', '2026-11-20T10:00:00Z'));
+  assert.equal(again.duplicate, false);
+  assert.equal(again.record.id, 'w2');
+  assert.equal(store.applications().length, 2);
+});
+
+test('saved data survives a reload from the same file', () => {
+  const file = path.join(dir, 'reload.json');
+  const store = new Store(file);
+  const { record } = store.addApplication(applicationRecord('r1', '2026-11-19T10:00:00Z'));
+  store.addDraft({ id: 'rd1', applicationId: record.id, kind: 'cover_note', body: 'x', factsUsed: [], unresolvedClaims: [], createdAt: '2026-11-19T10:05:00Z' });
+  const reopened = new Store(file);
+  assert.equal(reopened.getApplication('r1').posting.company, 'Acme');
+  assert.deepEqual(reopened.draftsFor('r1').map((d) => d.id), ['rd1']);
+  assert.equal(reopened.getDraft('missing'), undefined);
+});
+
+test('updating an unknown application or draft fails instead of adding it', () => {
+  const store = new Store(path.join(dir, 'unknown.json'));
+  assert.throws(() => store.updateApplication(applicationRecord('nope', 't')), /unknown application nope/);
+  assert.throws(() => store.updateDraft({ id: 'nope' }), /unknown draft nope/);
+  assert.equal(store.applications().length, 0);
+});
+
+test('a blank approver is refused and leaves the draft and application untouched', () => {
+  const store = new Store(path.join(dir, 'blank.json'));
+  const { record } = store.addApplication(applicationRecord('p1', '2026-11-19T10:00:00Z'));
+  const draft = { id: 'pd1', applicationId: 'p1', kind: 'cover_note', body: 'x', factsUsed: [], unresolvedClaims: [], createdAt: 't' };
+  assert.throws(() => approveDraft(draft, record, '   ', 't2'), /approver name is required/);
+  assert.equal(draft.approvedAt, undefined);
+  assert.equal(draft.approvedBy, undefined);
+  assert.equal(record.status, 'discovered');
+  assert.equal(record.history.length, 1);
+});
+
+test('approval records who, when and the draft id in the history', () => {
+  const store = new Store(path.join(dir, 'history.json'));
+  const { record } = store.addApplication(applicationRecord('h1', '2026-11-19T10:00:00Z'));
+  const draft = { id: 'hd1', applicationId: 'h1', kind: 'cover_note', body: 'x', factsUsed: [], unresolvedClaims: [], createdAt: 't' };
+  approveDraft(draft, record, 'Reviewer', '2026-11-19T10:30:00Z');
+  assert.equal(draft.approvedBy, 'Reviewer');
+  assert.equal(draft.approvedAt, '2026-11-19T10:30:00Z');
+  assert.equal(record.updatedAt, '2026-11-19T10:30:00Z');
+  assert.deepEqual(record.history.at(-1), { at: '2026-11-19T10:30:00Z', event: 'approved', detail: 'draft hd1 approved by Reviewer' });
+});
