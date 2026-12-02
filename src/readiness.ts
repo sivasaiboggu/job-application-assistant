@@ -33,12 +33,17 @@ export function assessReadiness(record: ApplicationRecord, sheet: FactSheet): Re
   return { ready: failed.length === 0 && missing.length === 0, failed, missing };
 }
 
-export function formatReadiness(record: ApplicationRecord, result: Readiness): string {
-  const lines = [`${record.posting.company} - ${record.posting.title}: ${result.ready ? 'READY to draft' : 'NOT ready'}`];
+export function formatReadinessItems(result: Readiness): string[] {
+  const lines: string[] = [];
   for (const item of result.failed) lines.push(`  BLOCKED  ${item.description} - ${item.reason}`);
   for (const item of result.missing) {
     const action = item.why === 'contested' ? 'resolve the conflicting values' : 'add this fact with a source';
     lines.push(`  MISSING  ${item.key} (${item.neededFor}) - ${action}`);
   }
-  return lines.join('\n');
+  return lines;
+}
+
+export function formatReadiness(record: ApplicationRecord, result: Readiness): string {
+  const lines = [`${record.posting.company} - ${record.posting.title}: ${result.ready ? 'READY to draft' : 'NOT ready'}`];
+  return [...lines, ...formatReadinessItems(result)].join('\n');
 }

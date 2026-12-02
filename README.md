@@ -21,6 +21,7 @@ Principles:
 - `src/tracker.ts` - tracker views. `list` shows open applications by soonest stated deadline (`Deadline:` / `Apply by:` in posting text, YYYY-MM-DD), undated next, closed last; `history <appId>` shows one application's events.
 - Local export: `export-tracker <csv|md> <file>` writes the tracker (same order as `list`). CSV cells that start with = + - @ are prefixed so spreadsheets do not run them. Export is a local file only; nothing is sent anywhere.
 - `src/readiness.ts` - `missing <appId>` re-reads the current fact sheet against a posting and lists each failed requirement (BLOCKED) and each fact still needed (MISSING, marked absent or contested, with the action to take). `draft` refuses a posting with a failed requirement and shows the missing-fact list before drafting when facts are unknown.
+- `src/brief.ts` - `brief <appId>` shows one application's whole standing in a single view: posting details, current readiness, duplicate sightings, each draft's approval state and unverified-claim count, and the next step to take.
 - `src/drafting.ts` - draft providers plus the unsupported-claim verifier
 - `src/approval.ts` - the approval gate
 - `tests/` - node:test suite (TypeScript compiled on the fly, no build artifacts)

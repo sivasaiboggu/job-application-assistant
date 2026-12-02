@@ -9,6 +9,7 @@ import { dedupeKeyFor } from './dedupe';
 import { TemplateProvider, buildDraft } from './drafting';
 import { approveDraft, assertExportable } from './approval';
 import { assessReadiness, formatReadiness } from './readiness';
+import { buildBrief, formatBrief } from './brief';
 import { ApplicationRecord, DraftKind, FactSource, JobPosting } from './model';
 
 const storePath = process.env.JAA_STORE ?? 'data.json';
@@ -152,6 +153,12 @@ switch (command) {
     process.exitCode = readiness.ready ? 0 : 1;
     break;
   }
+  case 'brief': {
+    const record = store.getApplication(args[0]!);
+    if (!record) throw new Error(`unknown application ${args[0]}`);
+    console.log(formatBrief(buildBrief(record, store.applications(), store.draftsFor(record.id), sheet)));
+    break;
+  }
   case 'conflicts': {
     const conflicts = sheet.conflicts();
     if (conflicts.length === 0) console.log('no conflicting facts');
@@ -162,6 +169,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | export-tracker <csv|md> <file> | conflicts');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | brief <appId> | export-tracker <csv|md> <file> | conflicts');
     process.exitCode = command ? 1 : 0;
 }
