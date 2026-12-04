@@ -15,7 +15,7 @@ const out = mkdtempSync(path.join(tmpdir(), 'jaa-cli-build-'));
 process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 compile();
 execFileSync(process.execPath, [tsc, '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck',
-  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'tracker', 'readiness', 'brief', 'cli']
+  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'fact-intake', 'tracker', 'readiness', 'brief', 'cli']
     .map((name) => path.join(__dirname, '..', 'src', `${name}.ts`))]);
 const cli = path.join(out, 'cli.js');
 
@@ -129,4 +129,17 @@ test('missing lists the facts still needed, and draft refuses a failed requireme
   assert.match(String(refused.stderr), /cannot draft: .* fails 1 requirement/);
   assert.match(run('history', wrongId), /discovered/);
   assert.doesNotMatch(run('history', wrongId), /drafted/);
+});
+
+test('fact commands persist sources and a supersession survives the next run', () => {
+  const factsOnly = path.join(dir, 'facts-persist.json');
+  const runFacts = (...args) => execFileSync(process.execPath, [cli, ...args], {
+    env: { ...process.env, JAA_STORE: storeFile, JAA_FACTS: factsOnly }, encoding: 'utf8',
+  });
+  runFacts('add-fact', 'grade', '8.5', '--source', 'chat');
+  assert.match(runFacts('add-fact', 'grade', '8.1', '--source', 'transcript', '--kind', 'document'), /CONTESTED: grade/);
+  assert.match(runFacts('supersede-fact', 'grade', '8.1', '8.5', '--source', 'confirmed'), /now supersedes/);
+  assert.match(runFacts('conflicts'), /no conflicting facts/);
+  const stderr = (() => { try { runFacts('add-fact', 'x', 'y'); return ''; } catch (e) { return String(e.message); } })();
+  assert.match(stderr, /usage: add-fact/);
 });

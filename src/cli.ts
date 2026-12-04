@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parsePostingText } from './intake';
+import { parseFactText } from './fact-intake';
 import { sortForTracker, formatListLine, formatHistory, trackerCsv, trackerMarkdown } from './tracker';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Store } from './store';
@@ -18,12 +19,27 @@ const factsPath = process.env.JAA_FACTS ?? 'facts.json';
 function loadSheet(): FactSheet {
   const sheet = new FactSheet();
   try {
-    const rows = JSON.parse(readFileSync(factsPath, 'utf8')) as { key: string; value: string; source: FactSource }[];
-    for (const row of rows) sheet.add(row.key, row.value, row.source);
+    const rows = JSON.parse(readFileSync(factsPath, 'utf8')) as { key: string; value: string; source: FactSource; supersededBy?: string }[];
+    for (const row of rows) {
+      const fact = sheet.add(row.key, row.value, row.source);
+      if (row.supersededBy) fact.supersededBy = row.supersededBy;
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   return sheet;
+}
+
+function saveSheet(sheet: FactSheet): void {
+  writeFileSync(factsPath, JSON.stringify(sheet.all(), null, 2));
+}
+
+// The only sanctioned way a fact changes hands: every carry of a value names
+// where it came from, and a conflict is resolved by superseding a stated old
+// value, never by silently overwriting.
+function reportConflicts(sheet: FactSheet): void {
+  const conflicts = sheet.conflicts();
+  for (const conflict of conflicts) console.log(`CONTESTED: ${conflict.key} now has ${conflict.values.length} live values - run "conflicts" and supersede the outdated one`);
 }
 
 function newId(prefix: string): string {
@@ -159,6 +175,49 @@ switch (command) {
     console.log(formatBrief(buildBrief(record, store.applications(), store.draftsFor(record.id), sheet)));
     break;
   }
+  case 'add-facts': {
+    const parsed = parseFactText(readFileSync(args[0]!, 'utf8'), new Date().toISOString());
+    if (parsed.ok === false) {
+      for (const error of parsed.errors) console.error(`cannot add: ${error}`);
+      process.exitCode = 1;
+      break;
+    }
+    for (const fact of parsed.facts) sheet.add(fact.key, fact.value, fact.source);
+    saveSheet(sheet);
+    console.log(`added ${parsed.facts.length} fact(s)`);
+    reportConflicts(sheet);
+    break;
+  }
+  case 'add-fact': {
+    const [key, value] = args;
+    const byIndex = args.indexOf('--source');
+    const kindIndex = args.indexOf('--kind');
+    const reference = byIndex === -1 ? '' : args[byIndex + 1]!;
+    const kind = (kindIndex === -1 ? 'user' : args[kindIndex + 1]!) as FactSource['kind'];
+    if (!key || !value || !reference) throw new Error('usage: add-fact <key> <value> --source <reference> [--kind user|document|form]');
+    if (!['user', 'document', 'form'].includes(kind)) throw new Error(`unknown fact kind "${kind}"`);
+    sheet.add(key, value, { kind, reference, at: new Date().toISOString() });
+    saveSheet(sheet);
+    console.log(`added ${key}`);
+    reportConflicts(sheet);
+    break;
+  }
+  case 'supersede-fact': {
+    const [key, oldValue, newValue] = args;
+    const byIndex = args.indexOf('--source');
+    const reference = byIndex === -1 ? '' : args[byIndex + 1]!;
+    if (!key || !oldValue || !newValue || !reference) throw new Error('usage: supersede-fact <key> <oldValue> <newValue> --source <reference>');
+    if (!sheet.live(key).some((fact) => fact.value === oldValue)) {
+      console.error(`cannot supersede: no live "${key}" fact says "${oldValue}"`);
+      process.exitCode = 1;
+      break;
+    }
+    sheet.supersede(key, oldValue, newValue, { kind: 'user', reference, at: new Date().toISOString() });
+    saveSheet(sheet);
+    console.log(`${key}: "${newValue}" now supersedes "${oldValue}"`);
+    reportConflicts(sheet);
+    break;
+  }
   case 'conflicts': {
     const conflicts = sheet.conflicts();
     if (conflicts.length === 0) console.log('no conflicting facts');
@@ -169,6 +228,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | brief <appId> | export-tracker <csv|md> <file> | conflicts');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | brief <appId> | export-tracker <csv|md> <file> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts');
     process.exitCode = command ? 1 : 0;
 }

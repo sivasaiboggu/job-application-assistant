@@ -21,6 +21,7 @@ Principles:
 - `src/tracker.ts` - tracker views. `list` shows open applications by soonest stated deadline (`Deadline:` / `Apply by:` in posting text, YYYY-MM-DD), undated next, closed last; `history <appId>` shows one application's events.
 - Local export: `export-tracker <csv|md> <file>` writes the tracker (same order as `list`). CSV cells that start with = + - @ are prefixed so spreadsheets do not run them. Export is a local file only; nothing is sent anywhere.
 - `src/readiness.ts` - `missing <appId>` re-reads the current fact sheet against a posting and lists each failed requirement (BLOCKED) and each fact still needed (MISSING, marked absent or contested, with the action to take). `draft` refuses a posting with a failed requirement and shows the missing-fact list before drafting when facts are unknown.
+- `src/fact-intake.ts` - facts enter with a source or not at all: `add-facts <file.txt>` (lines `Fact: key | value | source`, `Document:`, `Form:`), `add-fact <key> <value> --source <ref> [--kind user|document|form]`, and `supersede-fact <key> <old> <new> --source <ref>` to resolve a conflict. A new value that disagrees with a live one is reported as CONTESTED; nothing is overwritten.
 - `src/brief.ts` - `brief <appId>` shows one application's whole standing in a single view: posting details, current readiness, duplicate sightings, each draft's approval state and unverified-claim count, and the next step to take.
 - `src/drafting.ts` - draft providers plus the unsupported-claim verifier
 - `src/approval.ts` - the approval gate
