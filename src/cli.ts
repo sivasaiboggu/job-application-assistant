@@ -8,7 +8,7 @@ import { FactSheet } from './facts';
 import { evaluateEligibility } from './eligibility';
 import { dedupeKeyFor } from './dedupe';
 import { TemplateProvider, buildDraft } from './drafting';
-import { approveDraft, assertExportable } from './approval';
+import { approveDraft, assertExportable, assertNotWithdrawn, withdrawApplication } from './approval';
 import { assessReadiness, formatReadiness } from './readiness';
 import { buildBrief, formatBrief } from './brief';
 import { ApplicationRecord, DraftKind, FactSource, JobPosting } from './model';
@@ -99,6 +99,7 @@ switch (command) {
   case 'draft': {
     const record = store.getApplication(args[0]!);
     if (!record) throw new Error(`unknown application ${args[0]}`);
+    assertNotWithdrawn(record);
     const kind = (args[1] ?? 'cover_note') as DraftKind;
     const readiness = assessReadiness(record, sheet);
     if (readiness.failed.length > 0) {
@@ -125,6 +126,7 @@ switch (command) {
     const byIndex = args.indexOf('--by');
     const approver = byIndex === -1 ? '' : args[byIndex + 1]!;
     const record = store.getApplication(draft.applicationId)!;
+    assertNotWithdrawn(record);
     approveDraft(draft, record, approver, new Date().toISOString());
     store.updateDraft(draft);
     store.updateApplication(record);
@@ -136,6 +138,7 @@ switch (command) {
     if (!draft) throw new Error(`unknown draft ${args[0]}`);
     assertExportable(draft);
     const record = store.getApplication(draft.applicationId)!;
+    assertNotWithdrawn(record);
     record.status = 'exported';
     record.updatedAt = new Date().toISOString();
     record.history.push({ at: record.updatedAt, event: 'exported', detail: draft.id });
@@ -218,6 +221,14 @@ switch (command) {
     reportConflicts(sheet);
     break;
   }
+  case 'withdraw': {
+    const record = store.getApplication(args[0]!);
+    if (!record) throw new Error(`unknown application ${args[0]}`);
+    withdrawApplication(record, args.slice(1).join(' '), new Date().toISOString());
+    store.updateApplication(record);
+    console.log(`${record.id} withdrawn`);
+    break;
+  }
   case 'conflicts': {
     const conflicts = sheet.conflicts();
     if (conflicts.length === 0) console.log('no conflicting facts');
@@ -228,6 +239,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | brief <appId> | export-tracker <csv|md> <file> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts');
     process.exitCode = command ? 1 : 0;
 }

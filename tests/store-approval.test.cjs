@@ -135,3 +135,19 @@ test('approval records who, when and the draft id in the history', () => {
   assert.equal(record.updatedAt, '2026-11-19T10:30:00Z');
   assert.deepEqual(record.history.at(-1), { at: '2026-11-19T10:30:00Z', event: 'approved', detail: 'draft hd1 approved by Reviewer' });
 });
+
+test('withdrawing closes an application with its reason and blocks revival', () => {
+  const { withdrawApplication, assertNotWithdrawn } = compile()('approval');
+  const rec = applicationRecord('w1', '2026-12-05T00:00:00Z');
+  withdrawApplication(rec, ' took another offer ', '2026-12-05T01:00:00Z');
+  assert.equal(rec.status, 'withdrawn');
+  assert.deepEqual(rec.history.at(-1), { at: '2026-12-05T01:00:00Z', event: 'withdrawn', detail: 'took another offer' });
+  assert.throws(() => assertNotWithdrawn(rec), /is withdrawn/);
+  assert.throws(() => withdrawApplication(rec, '', 't'), /already withdrawn/);
+  const done = applicationRecord('w2', '2026-12-05T00:00:00Z');
+  done.status = 'exported';
+  assert.throws(() => withdrawApplication(done, '', 't'), /already exported/);
+  const open = applicationRecord('w3', '2026-12-05T00:00:00Z');
+  withdrawApplication(open, '', 't');
+  assert.equal(open.history.at(-1).detail, undefined);
+});

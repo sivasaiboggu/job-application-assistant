@@ -19,3 +19,17 @@ export function assertExportable(draft: Draft): void {
     throw new Error(`draft ${draft.id} is not approved; it cannot leave the outbox`);
   }
 }
+
+// A withdrawn application is closed: no new draft, approval or export may bring
+// it back by side effect. Registering the posting again starts a fresh record.
+export function withdrawApplication(application: ApplicationRecord, reason: string, at: string): void {
+  if (application.status === 'withdrawn') throw new Error(`${application.id} is already withdrawn`);
+  if (application.status === 'exported') throw new Error(`${application.id} was already exported; it cannot be withdrawn here`);
+  application.status = 'withdrawn';
+  application.updatedAt = at;
+  application.history.push({ at, event: 'withdrawn', detail: reason.trim() || undefined });
+}
+
+export function assertNotWithdrawn(application: ApplicationRecord): void {
+  if (application.status === 'withdrawn') throw new Error(`${application.id} is withdrawn; register the posting again to start over`);
+}

@@ -23,6 +23,7 @@ Principles:
 - `src/readiness.ts` - `missing <appId>` re-reads the current fact sheet against a posting and lists each failed requirement (BLOCKED) and each fact still needed (MISSING, marked absent or contested, with the action to take). `draft` refuses a posting with a failed requirement and shows the missing-fact list before drafting when facts are unknown.
 - `src/fact-intake.ts` - facts enter with a source or not at all: `add-facts <file.txt>` (lines `Fact: key | value | source`, `Document:`, `Form:`), `add-fact <key> <value> --source <ref> [--kind user|document|form]`, and `supersede-fact <key> <old> <new> --source <ref>` to resolve a conflict. A new value that disagrees with a live one is reported as CONTESTED; nothing is overwritten.
 - `src/brief.ts` - `brief <appId>` shows one application's whole standing in a single view: posting details, current readiness, duplicate sightings, each draft's approval state and unverified-claim count, and the next step to take.
+- `withdraw <appId> [reason]` closes an application (recorded in `history`, listed last). A withdrawn application refuses `draft`, `approve` and `export`, so nothing revives it by side effect; an exported one cannot be withdrawn. Registering the posting again starts a fresh record.
 - `src/drafting.ts` - draft providers plus the unsupported-claim verifier
 - `src/approval.ts` - the approval gate
 - `tests/` - node:test suite (TypeScript compiled on the fly, no build artifacts)
