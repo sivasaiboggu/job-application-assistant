@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, rmSync, writeFileSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const dir = mkdtempSync(path.join(tmpdir(), 'jaa-cli-'));
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
@@ -15,7 +15,7 @@ const out = mkdtempSync(path.join(tmpdir(), 'jaa-cli-build-'));
 process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 compile();
 execFileSync(process.execPath, [tsc, '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck',
-  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'fact-intake', 'tracker', 'readiness', 'brief', 'cli']
+  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'fact-intake', 'tracker', 'tracker-import', 'readiness', 'brief', 'cli']
     .map((name) => path.join(__dirname, '..', 'src', `${name}.ts`))]);
 const cli = path.join(out, 'cli.js');
 
@@ -48,6 +48,15 @@ function runFailed(...args) {
   } catch (error) {
     return error;
   }
+}
+
+// Drives the CLI against a different store file (import scenarios start from
+// an empty tracker) and returns the full result instead of throwing.
+function runOn(store, ...args) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    env: { ...process.env, JAA_STORE: store, JAA_FACTS: factsFile },
+    encoding: 'utf8',
+  });
 }
 
 test('end to end: register, check, draft, gate blocks export, approve, export', () => {
@@ -107,6 +116,60 @@ test('export-tracker writes csv and md files and refuses a bad format', () => {
   assert.match(readFileSync(csvFile, 'utf8'), /^id,status,deadline,/);
   assert.match(readFileSync(mdFile, 'utf8'), /^\| id \| status/);
   assert.ok(runFailed('export-tracker', 'xlsx', csvFile));
+});
+
+test('import-tracker round-trips an export and skips what is already tracked', () => {
+  const csvFile = path.join(dir, 'roundtrip.csv');
+  run('export-tracker', 'csv', csvFile);
+  // Every exported row is already in this store, so nothing new comes back.
+  assert.match(run('import-tracker', csvFile), /imported 0 new, [1-9]\d* already tracked/);
+
+  // A fresh row joins in, and a re-import sees it as a duplicate.
+  const extra = path.join(dir, 'extra.csv');
+  writeFileSync(extra, 'id,status,deadline,company,title,location,url,updated\n,discovered,,Newco,Platform Intern,Bengaluru,https://newco.test/jobs/1,\n');
+  assert.match(run('import-tracker', extra), /imported 1 new, 0 already tracked/);
+  assert.match(run('import-tracker', extra), /imported 0 new, 1 already tracked/);
+  assert.match(run('list'), /Newco - Platform Intern/);
+});
+
+test('import-tracker strips the spreadsheet apostrophe guard back off', () => {
+  const storeA = path.join(dir, 'guard-a.json');
+  const posting = path.join(dir, 'guard.json');
+  writeFileSync(posting, JSON.stringify({
+    url: 'https://guard.test/jobs/1',
+    company: '=HYPERLINK Co',
+    title: 'Intern',
+    requirements: [],
+    capturedAt: '2026-12-07T00:00:00Z',
+  }));
+  assert.equal(runOn(storeA, 'add-posting', posting).status, 0);
+  const csvFile = path.join(dir, 'guard.csv');
+  assert.equal(runOn(storeA, 'export-tracker', 'csv', csvFile).status, 0);
+  assert.match(readFileSync(csvFile, 'utf8'), /'=HYPERLINK Co/);
+
+  const storeB = path.join(dir, 'guard-b.json');
+  const imported = runOn(storeB, 'import-tracker', csvFile);
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.match(imported.stdout, /imported 1 new, 0 already tracked/);
+  assert.match(runOn(storeB, 'list').stdout, /=HYPERLINK Co - Intern/);
+});
+
+test('import-tracker rejects a malformed file without importing anything', () => {
+  const bad = path.join(dir, 'bad.csv');
+  writeFileSync(bad, 'id,status,deadline,company,title,location,url,updated\n,discovered,,NoUrl,Intern,,,\n,discovered,2026-13-99,Bad Date,Intern,,https://x.test/j,\nShort,Row,Here\n');
+  const storeC = path.join(dir, 'bad.json');
+  const failed = runOn(storeC, 'import-tracker', bad);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /row 1: missing url/);
+  assert.match(failed.stderr, /row 2: deadline must be a real date as YYYY-MM-DD: 2026-13-99/);
+  assert.match(failed.stderr, /row 3: expected 8 columns, got 3/);
+  assert.equal(runOn(storeC, 'list').stdout.trim(), '', 'a rejected file must leave the store empty');
+
+  const wrongHeader = path.join(dir, 'wrong-header.csv');
+  writeFileSync(wrongHeader, 'company,title,url\nAcme,Intern,https://acme.test/j\n');
+  const refused = runOn(storeC, 'import-tracker', wrongHeader);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /header must be id,status,deadline,company,title,location,url,updated/);
 });
 
 test('missing lists the facts still needed, and draft refuses a failed requirement', () => {

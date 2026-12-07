@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parsePostingText } from './intake';
 import { parseFactText } from './fact-intake';
+import { parseTrackerCsv } from './tracker-import';
 import { sortForTracker, formatListLine, formatHistory, trackerCsv, trackerMarkdown } from './tracker';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Store } from './store';
@@ -46,7 +47,7 @@ function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function register(store: Store, posting: JobPosting): ApplicationRecord {
+function register(store: Store, posting: JobPosting): { record: ApplicationRecord; duplicate: boolean } {
   const at = new Date().toISOString();
   const { record, duplicate } = store.addApplication({
     id: newId('app'),
@@ -60,7 +61,7 @@ function register(store: Store, posting: JobPosting): ApplicationRecord {
     updatedAt: at,
   });
   console.log(duplicate ? `duplicate of ${record.id} - not a new application` : `registered ${record.id}`);
-  return record;
+  return { record, duplicate };
 }
 
 const [, , command, ...args] = process.argv;
@@ -156,6 +157,29 @@ switch (command) {
     if ((format !== 'csv' && format !== 'md') || !file) throw new Error('usage: export-tracker <csv|md> <file>');
     writeFileSync(file, format === 'csv' ? trackerCsv(store.applications()) : trackerMarkdown(store.applications()));
     console.log(`wrote ${store.applications().length} applications to ${file}`);
+    break;
+  }
+  case 'import-tracker': {
+    const file = args[0];
+    if (!file) throw new Error('usage: import-tracker <file.csv>');
+    const parsed = parseTrackerCsv(readFileSync(file, 'utf8'));
+    if (parsed.ok === false) {
+      for (const error of parsed.errors) console.error(`cannot import: ${error}`);
+      process.exitCode = 1;
+      break;
+    }
+    let added = 0;
+    let already = 0;
+    const capturedAt = new Date().toISOString();
+    for (const row of parsed.rows) {
+      const posting: JobPosting = { url: row.url, company: row.company, title: row.title, requirements: [], capturedAt };
+      if (row.location) posting.location = row.location;
+      if (row.deadline) posting.deadline = row.deadline;
+      const { duplicate } = register(store, posting);
+      if (duplicate) already += 1;
+      else added += 1;
+    }
+    console.log(`imported ${added} new, ${already} already tracked`);
     break;
   }
   case 'history': {
