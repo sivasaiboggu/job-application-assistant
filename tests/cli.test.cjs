@@ -15,7 +15,7 @@ const out = mkdtempSync(path.join(tmpdir(), 'jaa-cli-build-'));
 process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 compile();
 execFileSync(process.execPath, [tsc, '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck',
-  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'fact-intake', 'tracker', 'tracker-import', 'readiness', 'brief', 'cli']
+  '--outDir', out, ...['model', 'facts', 'dedupe', 'eligibility', 'store', 'drafting', 'approval', 'intake', 'fact-intake', 'tracker', 'tracker-import', 'overview', 'readiness', 'brief', 'cli']
     .map((name) => path.join(__dirname, '..', 'src', `${name}.ts`))]);
 const cli = path.join(out, 'cli.js');
 
@@ -205,4 +205,23 @@ test('fact commands persist sources and a supersession survives the next run', (
   assert.match(runFacts('conflicts'), /no conflicting facts/);
   const stderr = (() => { try { runFacts('add-fact', 'x', 'y'); return ''; } catch (e) { return String(e.message); } })();
   assert.match(stderr, /usage: add-fact/);
+});
+
+test('overview answers what needs doing, and names the next application', () => {
+  const overviewStore = path.join(dir, 'overview.json');
+  const empty = runOn(overviewStore, 'overview');
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.match(empty.stdout, /No applications tracked yet/);
+
+  const appId = /registered (\S+)/.exec(runOn(overviewStore, 'add-posting', postingFile).stdout)[1];
+  const ready = runOn(overviewStore, 'overview');
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.match(ready.stdout, /Tracked: 1 application\(s\)/);
+  assert.match(ready.stdout, /READY TO DRAFT \(1\)/);
+  assert.match(ready.stdout, new RegExp(`NEXT: brief ${appId}`));
+
+  // The horizon flag is checked rather than silently ignored.
+  const bad = runOn(overviewStore, 'overview', '--days', 'soon');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /usage: overview/);
 });

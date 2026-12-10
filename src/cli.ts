@@ -12,6 +12,7 @@ import { TemplateProvider, buildDraft } from './drafting';
 import { approveDraft, assertExportable, assertNotWithdrawn, withdrawApplication } from './approval';
 import { assessReadiness, formatReadiness } from './readiness';
 import { buildBrief, formatBrief } from './brief';
+import { buildOverview, formatOverview, localToday, DEFAULT_DEADLINE_HORIZON_DAYS } from './overview';
 import { ApplicationRecord, DraftKind, FactSource, JobPosting } from './model';
 
 const storePath = process.env.JAA_STORE ?? 'data.json';
@@ -202,6 +203,15 @@ switch (command) {
     console.log(formatBrief(buildBrief(record, store.applications(), store.draftsFor(record.id), sheet)));
     break;
   }
+  case 'overview': {
+    const daysIndex = args.indexOf('--days');
+    const horizonDays = daysIndex === -1 ? DEFAULT_DEADLINE_HORIZON_DAYS : Number(args[daysIndex + 1]);
+    if (!Number.isInteger(horizonDays) || horizonDays < 0) throw new Error('usage: overview [--days <n>]');
+    const applications = store.applications();
+    const drafts = applications.flatMap((record) => store.draftsFor(record.id));
+    console.log(formatOverview(buildOverview({ applications, drafts, sheet, today: localToday(), horizonDays })));
+    break;
+  }
   case 'add-facts': {
     const parsed = parseFactText(readFileSync(args[0]!, 'utf8'), new Date().toISOString());
     if (parsed.ok === false) {
@@ -263,6 +273,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | overview [--days <n>] | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | import-tracker <file.csv> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts');
     process.exitCode = command ? 1 : 0;
 }
