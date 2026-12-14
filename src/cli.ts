@@ -13,6 +13,7 @@ import { approveDraft, assertExportable, assertNotWithdrawn, withdrawApplication
 import { assessReadiness, formatReadiness } from './readiness';
 import { buildBrief, formatBrief } from './brief';
 import { buildOverview, formatOverview, localToday, DEFAULT_DEADLINE_HORIZON_DAYS } from './overview';
+import { buildFactReport, formatFactReport } from './fact-report';
 import { ApplicationRecord, DraftKind, FactSource, JobPosting } from './model';
 
 const storePath = process.env.JAA_STORE ?? 'data.json';
@@ -263,6 +264,13 @@ switch (command) {
     console.log(`${record.id} withdrawn`);
     break;
   }
+  case 'facts': {
+    const keyIndex = args.indexOf('--key');
+    const key = keyIndex === -1 ? undefined : args[keyIndex + 1];
+    if (keyIndex !== -1 && !key) throw new Error('usage: facts [--key <key>]');
+    console.log(formatFactReport(buildFactReport(sheet, key ? { key } : {}), key ? { key } : {}));
+    break;
+  }
   case 'conflicts': {
     const conflicts = sheet.conflicts();
     if (conflicts.length === 0) console.log('no conflicting facts');
@@ -273,6 +281,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | overview [--days <n>] | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | import-tracker <file.csv> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | overview [--days <n>] | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | import-tracker <file.csv> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts | facts [--key <key>]');
     process.exitCode = command ? 1 : 0;
 }
