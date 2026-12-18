@@ -27,6 +27,7 @@ Principles:
 - `src/overview.ts` - `overview [--days <n>]` answers "what needs me today" across every tracked application: what awaits an approval, which stated deadlines are inside the next 7 days (or already past), what an approved draft is waiting to export, what a failed requirement or a missing fact is holding up, and what is ready to draft. Readiness is re-read from the current fact sheet, and the last line names the one application to open next. `--days` sets how far ahead a deadline counts as near.
 - `src/brief.ts` - `brief <appId>` shows one application's whole standing in a single view: posting details, current readiness, duplicate sightings, each draft's approval state and unverified-claim count, and the next step to take.
 - `withdraw <appId> [reason]` closes an application (recorded in `history`, listed last). A withdrawn application refuses `draft`, `approve` and `export`, so nothing revives it by side effect; an exported one cannot be withdrawn. Registering the posting again starts a fresh record.
+- `export <draftId> [--out <file>]` prints an approved draft, or writes it to a file when `--out` is given: the file is the draft body alone, ready to paste into the employer's form. The path is checked before anything is marked exported, and an existing file is refused rather than overwritten.
 - `src/drafting.ts` - draft providers plus the unsupported-claim verifier
 - `src/approval.ts` - the approval gate
 - `tests/` - node:test suite (TypeScript compiled on the fly, no build artifacts)

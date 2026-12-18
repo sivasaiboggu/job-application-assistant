@@ -225,3 +225,34 @@ test('overview answers what needs doing, and names the next application', () => 
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /usage: overview/);
 });
+
+test('export writes the approved draft to a file, and never overwrites one', () => {
+  const exportStore = path.join(dir, 'export.json');
+  const appId = /registered (\S+)/.exec(runOn(exportStore, 'add-posting', postingFile).stdout)[1];
+  const draftId = /draft (\S+) awaiting approval/.exec(runOn(exportStore, 'draft', appId).stdout)[1];
+  assert.equal(runOn(exportStore, 'approve', draftId, '--by', 'Reviewer').status, 0);
+
+  const outFile = path.join(dir, 'draft.md');
+  const written = runOn(exportStore, 'export', draftId, '--out', outFile);
+  assert.equal(written.status, 0, written.stderr);
+  assert.match(written.stdout, new RegExp(`wrote the approved draft to ${outFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  // The file is the draft body itself, with no tracker metadata around it.
+  const body = readFileSync(outFile, 'utf8');
+  assert.match(body, /Application: AI Intern at Acme/);
+  assert.doesNotMatch(body, /wrote the approved draft/);
+
+  // A path that already exists is refused rather than silently replaced.
+  const second = path.join(dir, 'export-two.json');
+  const secondApp = /registered (\S+)/.exec(runOn(second, 'add-posting', postingFile).stdout)[1];
+  const secondDraft = /draft (\S+) awaiting approval/.exec(runOn(second, 'draft', secondApp).stdout)[1];
+  runOn(second, 'approve', secondDraft, '--by', 'Reviewer');
+  const clash = runOn(second, 'export', secondDraft, '--out', outFile);
+  assert.equal(clash.status, 1);
+  assert.match(clash.stderr, /already exists/);
+  // The refused export left the application open, not marked exported.
+  assert.match(runOn(second, 'list').stdout, new RegExp(`${secondApp} +approved`));
+
+  const missingPath = runOn(second, 'export', secondDraft, '--out');
+  assert.equal(missingPath.status, 1);
+  assert.match(missingPath.stderr, /usage: export/);
+});

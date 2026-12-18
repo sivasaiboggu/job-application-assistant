@@ -3,7 +3,7 @@ import { parsePostingText } from './intake';
 import { parseFactText } from './fact-intake';
 import { parseTrackerCsv } from './tracker-import';
 import { sortForTracker, formatListLine, formatHistory, trackerCsv, trackerMarkdown } from './tracker';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Store } from './store';
 import { FactSheet } from './facts';
 import { evaluateEligibility } from './eligibility';
@@ -142,11 +142,26 @@ switch (command) {
     assertExportable(draft);
     const record = store.getApplication(draft.applicationId)!;
     assertNotWithdrawn(record);
+    // The file path is checked before anything is marked exported: a bad path
+    // must not leave the record closed with nothing written.
+    const outIndex = args.indexOf('--out');
+    const outFile = outIndex === -1 ? undefined : args[outIndex + 1];
+    if (outIndex !== -1 && !outFile) throw new Error('usage: export <draftId> [--out <file>]');
+    if (outFile && existsSync(outFile)) {
+      throw new Error(`${outFile} already exists; choose another path so nothing is overwritten`);
+    }
     record.status = 'exported';
     record.updatedAt = new Date().toISOString();
     record.history.push({ at: record.updatedAt, event: 'exported', detail: draft.id });
     store.updateApplication(record);
-    console.log(draft.body);
+    if (outFile) {
+      // The file is the draft body alone: that is what gets pasted into the
+      // employer's form, with no tracker metadata mixed in.
+      writeFileSync(outFile, draft.body);
+      console.log(`wrote the approved draft to ${outFile}`);
+    } else {
+      console.log(draft.body);
+    }
     break;
   }
   case 'list': {
@@ -281,6 +296,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> | list | overview [--days <n>] | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | import-tracker <file.csv> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts | facts [--key <key>]');
+    console.log('commands: add-posting <file.json> | add-posting-text <file.txt> | check <appId> | draft <appId> [kind] | approve <draftId> --by <name> | export <draftId> [--out <file>] | list | overview [--days <n>] | history <appId> | missing <appId> | brief <appId> | withdraw <appId> [reason] | export-tracker <csv|md> <file> | import-tracker <file.csv> | add-facts <file.txt> | add-fact <key> <value> --source <ref> [--kind user|document|form] | supersede-fact <key> <old> <new> --source <ref> | conflicts | facts [--key <key>]');
     process.exitCode = command ? 1 : 0;
 }
